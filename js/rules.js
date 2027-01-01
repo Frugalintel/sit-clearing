@@ -1,149 +1,193 @@
 /* THE RULES
-   Decides, for one sheet, which checkpoints are done, which can't be done yet and what comes next.
+   Decides, for one card, which checks are done, which can be done now and who is being waited on.
    Nothing here touches the page. The words are in data/steps.js.
 
-   Each checkpoint can have:
-     shown   whether it belongs on this sheet at all (always, if left out)
+   Each check can have:
+     shown   whether it belongs on this card at all (always, if left out)
      done    whether it is finished
-     needs   what has to happen first. Text is shown beside the box; true only holds the box back
-     waits   true when someone else has to act, so the sheet moves on to the next thing that can be done
+     ready   whether it can be done yet (always, if left out)
+     waits   true while someone else has to act, so the card moves on to the next thing that can be done
      late    true when that has taken too long, so it is the rep's turn again */
 const Rules = (() => {
+    const DOCS_MINUTES = 30;    // how long the docs team gets to enter a weight
+    const docsDue = c => c.docsAt + DOCS_MINUTES * 60000;
 
     // 4200, 4,200 and "4200 lbs" are all 4200. Anything else isn't a weight.
     function weight(text) {
         const digits = String(text ?? '').trim().replace(/\s*(lbs?\.?|pounds?)$/i, '').replace(/[,\s]/g, '');
         return /^\d{1,6}$/.test(digits) && Number(digits) > 0 ? Number(digits) : null;
     }
+    const pounds = number => number.toLocaleString('en-US');
 
-    const DOCS_MINUTES = 30;    // how long the docs team gets to enter a weight
-    const docsDue = s => s.docsAt + DOCS_MINUTES * 60000;
-
-    // Entered from the start, or since then by the docs team or the rep
-    const weightIn = s => s.weightIn === 'yes' || (s.weightIn === 'no' && Boolean(s.docs) && s.entered);
-    const isSplit = s => weightIn(s) && s.load === 'split';
-    const needsCorrection = s => isSplit(s) && s.allPortions === 'no' && !s.corrected;
+    // The weight that is entered: from the start, by docs, or by the rep with the hauler's weight
+    function entered(c) {
+        if (!c.notEntered) return weight(c.weight);
+        if (c.docs === 'yes') return weight(c.docsWeight);
+        return c.docs === 'no' && c.entered ? weight(c.haulerWeight) : null;
+    }
+    const split = c => c.load === 'split' && Boolean(entered(c));
+    const short = c => split(c) && c.allPortions === 'no';      // it leaves a portion out
+    const corrected = c => short(c) && c.flagged ? weight(c.correctedWeight) : null;
+    const total = c => corrected(c) ?? entered(c);
+    const portion = c => { const net = weight(c.portionWeight); return net && net < total(c) ? net : null; };
+    const allThere = c => split(c) && (c.allPortions === 'yes' || Boolean(corrected(c)));
 
     // DPS takes an arrival only with the weight entered, and for a split also the net weight of the portion
-    function weightMissing(s) {
-        if (!weightIn(s)) return 'The weight has to be entered first';
-        if (!s.load) return 'Choose whole or split first';
-        if (s.load === 'whole') return weight(s.wholeWeight) ? '' : 'Fill in the weight of the whole first';
-        if (!s.allPortions) return 'Check that the weight includes all portions first';
-        if (needsCorrection(s)) return 'The weight has to be corrected first';
-        return weight(s.portionWeight) ? '' : 'Fill in the net weight of the portion first';
-    }
+    const weightDone = c => c.load === 'whole' ? Boolean(entered(c)) : allThere(c) && Boolean(portion(c));
 
     // The DA it ends up at: the correct one, one the planner confirmed, or the correct one after all
-    const atRightDa = s => s.daCorrect === 'yes'
-        || (s.daCorrect === 'no' && (s.planner === 'confirmed' || (s.planner === 'denied' && s.driverThere)));
+    const sentOn = c => c.da === 'wrong' && c.planner === 'denied';
+    const moved = c => c.da === 'wrong' && (c.planner === 'confirmed' || (sentOn(c) && c.driverThere));
+    const unapproved = c => c.da === 'unapproved' || (moved(c) && c.daApproved === 'no');
+    const daDone = c => c.da === 'ok' || (moved(c) && c.daApproved === 'yes') || (unapproved(c) && c.rerouted);
 
-    function daHeld(s) {
-        if (!s.daCorrect) return 'Check the DA first';
-        if (!atRightDa(s)) return s.planner === 'denied' ? 'The driver has to be at the correct DA first' : 'The planner has to confirm the facility first';
-        if (!s.daApproved) return 'Check that the DA is SIT approved first';
-        return s.daApproved === 'yes' || s.rerouted ? '' : 'The driver has to be at a SIT approved facility first';
-    }
-
-    function offloadHeld(s) {
-        if (daHeld(s)) return daHeld(s);
-        if (!s.reweigh) return 'Answer the reweigh question first';
-        if (s.reweigh === 'yes' && !weight(s.heavyWeight)) return 'The heavy weight has to be in first';
-        return '';
-    }
+    const reweigh = c => c.reweigh === 'known' || (c.reweigh === 'needed' && c.advised);
+    const reweighDone = c => c.reweigh === 'no' || (reweigh(c) && Boolean(weight(c.heavyWeight)));
 
     const RULES = {
-        arrived:       { done: s => s.arrived, waits: () => true },
+        arrived:         { done: c => c.arrived, waits: () => true },
 
-        weightIn:      { done: s => Boolean(s.weightIn) },
-        docs:          { done: s => Boolean(s.docs), shown: s => s.weightIn === 'no' },
-        haulerAsked:   { done: s => s.haulerAsked, shown: s => s.weightIn === 'no' && s.docs === 'no' },
-        haulerSent:    { done: s => s.haulerSent, shown: s => s.weightIn === 'no' && s.docs === 'no', needs: s => !s.haulerAsked, waits: () => true },
-        entered:       {
-            done: s => s.entered, shown: s => s.weightIn === 'no' && Boolean(s.docs), needs: s => s.docs === 'no' && !s.haulerSent,
-            waits: s => s.docs === 'yes', late: (s, now) => s.docs === 'yes' && now >= docsDue(s)
-        },
-        load:          { done: s => Boolean(s.load) },
-        wholeWeight:   { done: s => Boolean(weight(s.wholeWeight)), shown: s => weightIn(s) && s.load === 'whole' },
-        allPortions:   { done: s => Boolean(s.allPortions), shown: isSplit },
-        flagged:       { done: s => s.flagged, shown: s => isSplit(s) && s.allPortions === 'no' },
-        corrected:     { done: s => s.corrected, shown: s => isSplit(s) && s.allPortions === 'no', needs: s => !s.flagged, waits: () => true },
-        portionWeight: { done: s => Boolean(weight(s.portionWeight)), shown: s => isSplit(s) && Boolean(s.allPortions) && !needsCorrection(s) },
+        notEntered:      { done: c => c.notEntered, shown: c => c.notEntered },
+        weight:          { done: c => Boolean(weight(c.weight)), shown: c => !c.notEntered },
+        docs:            { done: c => Boolean(c.docs), shown: c => c.notEntered },
+        docsWeight:      { done: c => Boolean(weight(c.docsWeight)), shown: c => c.notEntered && c.docs === 'yes', waits: () => true, late: (c, now) => now >= docsDue(c) },
+        haulerWeight:    { done: c => Boolean(weight(c.haulerWeight)), shown: c => c.notEntered && c.docs === 'no', waits: c => c.haulerAsked },
+        entered:         { done: c => c.entered, shown: c => c.notEntered && c.docs === 'no', ready: c => Boolean(weight(c.haulerWeight)) },
+        load:            { done: c => Boolean(c.load) },
+        allPortions:     { done: c => Boolean(c.allPortions), shown: split },
+        flagged:         { done: c => c.flagged, shown: short },
+        correctedWeight: { done: c => Boolean(weight(c.correctedWeight)), shown: c => short(c) && c.flagged, waits: () => true },
+        portionWeight:   { done: c => Boolean(portion(c)), shown: allThere },
 
-        daCorrect:     { done: s => Boolean(s.daCorrect) },
-        plannerAsked:  { done: s => s.plannerAsked, shown: s => s.daCorrect === 'no' },
-        planner:       { done: s => Boolean(s.planner), shown: s => s.daCorrect === 'no', needs: s => !s.plannerAsked, waits: () => true },
-        driverTold:    { done: s => s.driverTold, shown: s => s.daCorrect === 'no' && s.planner === 'denied' },
-        driverThere:   { done: s => s.driverThere, shown: s => s.daCorrect === 'no' && s.planner === 'denied', needs: s => !s.driverTold, waits: () => true },
-        daApproved:    { done: s => Boolean(s.daApproved), shown: s => !s.daCorrect || atRightDa(s), needs: s => !s.daCorrect },
-        rerouteAsked:  { done: s => s.rerouteAsked, shown: s => atRightDa(s) && s.daApproved === 'no' },
-        rerouted:      { done: s => s.rerouted, shown: s => atRightDa(s) && s.daApproved === 'no', needs: s => !s.rerouteAsked, waits: () => true },
+        da:              { done: c => Boolean(c.da) },
+        planner:         { done: c => Boolean(c.planner), shown: c => c.da === 'wrong', waits: c => c.plannerAsked },
+        driverTold:      { done: c => c.driverTold, shown: sentOn },
+        driverThere:     { done: c => c.driverThere, shown: sentOn, ready: c => c.driverTold, waits: () => true },
+        daApproved:      { done: c => Boolean(c.daApproved), shown: moved },
+        rerouteAsked:    { done: c => c.rerouteAsked, shown: unapproved },
+        rerouted:        { done: c => c.rerouted, shown: unapproved, ready: c => c.rerouteAsked, waits: () => true },
 
         // These two remember whether it was a whole or a split. If that answer changes, they have to be done again.
-        toldService:   { done: s => Boolean(s.load) && s.toldService === s.load, needs: s => s.load ? '' : 'Choose whole or split first' },
-        arrivedDps:    { done: s => Boolean(s.load) && s.arrivedDps === s.load, needs: s => weightMissing(s) || daHeld(s) },
+        toldService:     { done: c => Boolean(c.load) && c.toldService === c.load, ready: c => Boolean(c.load) },
+        arrivedDps:      { done: c => Boolean(c.load) && c.arrivedDps === c.load, ready: c => weightDone(c) && daDone(c) },
 
-        reweigh:       { done: s => Boolean(s.reweigh) },
-        advised:       { done: s => s.advised, shown: s => s.reweigh === 'yes' },
-        asked:         { done: s => s.asked, shown: s => s.reweigh === 'yes', needs: s => !s.advised },
-        heavyWeight:   { done: s => Boolean(weight(s.heavyWeight)), shown: s => s.reweigh === 'yes', needs: s => !s.asked, waits: () => true },
+        reweigh:         { done: c => Boolean(c.reweigh) },
+        advised:         { done: c => c.advised, shown: c => c.reweigh === 'needed' },
+        heavyWeight:     { done: c => Boolean(weight(c.heavyWeight)), shown: reweigh, waits: c => c.heavyAsked },
 
-        offload:       { done: s => s.offload, needs: offloadHeld },
-
-        submitted:     { done: s => s.submitted, needs: s => !RULES.arrivedDps.done(s) },
-        pend:          { done: s => s.pend, needs: s => !s.submitted },
-        approved:      { done: s => s.approved, needs: s => !s.pend, waits: () => true }
+        offload:         { done: c => c.offload, ready: c => daDone(c) && reweighDone(c) },
+        submitted:       { done: c => c.submitted, ready: c => RULES.arrivedDps.done(c) },
+        pend:            { done: c => c.pend, ready: c => c.submitted },
+        approved:        { done: c => c.approved, ready: c => c.pend, waits: () => true }
     };
     const REMEMBERS_LOAD = ['toldService', 'arrivedDps'];
-
-    // SIT approval belongs to one facility. Once it may be another one, it has to be checked again.
-    const FACILITY = ['daCorrect', 'planner', 'driverThere'];
+    const ASKED = ['haulerAsked', 'plannerAsked', 'heavyAsked'];        // someone has been asked and hasn't answered
 
     const CHECKS = STEPS.flatMap(step => step.checks);
 
-    // A new sheet, with every checkpoint still open. Also puts right what a damaged or older saved sheet lacks.
-    function sheet(saved) {
-        const s = { id: saved.id, name: saved.name, added: saved.added };
+    // A new card, with every check still open. Also puts right what a damaged or older saved card lacks.
+    function card(saved) {
+        const old = saved.arrived !== undefined && saved.da === undefined ? fromFirstVersion(saved) : saved;
+        const c = { id: old.id, name: old.name, added: old.added, docsAt: Number(old.docsAt) || 0 };
+        c.later = (Array.isArray(old.later) ? old.later : []).filter(id => RULES[id]);
+        ASKED.forEach(id => { c[id] = old[id] === true; });
         CHECKS.forEach(({ id, kind, options }) => {
-            const value = saved[id];
-            if (REMEMBERS_LOAD.includes(id)) s[id] = ['whole', 'split'].includes(value) ? value : '';
-            else if (kind === 'box') s[id] = value === true;
-            else if (kind === 'choice') s[id] = value === true ? 'yes' : Object.hasOwn(options, value || '') ? value : '';
-            else s[id] = typeof value === 'string' ? value : '';
+            const value = old[id];
+            if (REMEMBERS_LOAD.includes(id)) c[id] = ['whole', 'split'].includes(value) ? value : '';
+            else if (kind === 'box') c[id] = value === true;
+            else if (kind === 'choice') c[id] = Object.hasOwn(options, value || '') ? value : '';
+            else c[id] = typeof value === 'string' ? value : '';
         });
-        s.docsAt = Number(saved.docsAt) || 0;
-        return s;
+        return c;
     }
 
-    function change(s, id, value) {
-        s[id] = value;
-        if (FACILITY.includes(id)) Object.assign(s, { daApproved: '', rerouteAsked: false, rerouted: false });
-        if (id === 'docs') s.docsAt = value === 'yes' ? Date.now() : 0;
+    // Sheets saved before 2.0.0, when each answer had its own checkbox. A split has to be told its whole weight again.
+    function fromFirstVersion(s) {
+        const yes = value => value === true || value === 'yes';
+        const whole = s.load === 'whole' ? s.wholeWeight : '';
+        const late = s.weightIn === 'no';
+        return {
+            ...s,
+            notEntered: late, weight: late ? '' : whole,
+            docsWeight: late && s.docs === 'yes' && s.entered ? whole : '',
+            haulerWeight: late && s.docs === 'no' && s.entered ? whole : '',
+            da: !s.daCorrect ? '' : !yes(s.daCorrect) ? 'wrong' : yes(s.daApproved) ? 'ok' : s.daApproved === 'no' ? 'unapproved' : '',
+            reweigh: s.reweigh === 'yes' ? (s.advised ? 'known' : 'needed') : s.reweigh,
+            heavyAsked: s.asked
+        };
     }
 
-    // Each checkpoint is hidden, done, held, waiting or open. The first open one is what to do next.
-    function read(s, now = Date.now()) {
+    function change(c, id, value) {
+        const before = c[id];
+        c[id] = value;
+        c.later = c.later.filter(other => other !== id);
+        if (before === value) return;
+        if (id === 'docs') Object.assign(c, { docsAt: value === 'yes' ? Date.now() : 0, docsWeight: '' });
+        // "All portions" was answered for the weight as it was. A first weight leaves it alone.
+        if (before && ['notEntered', 'docs', 'weight', 'docsWeight', 'haulerWeight'].includes(id)) Object.assign(c, { allPortions: '', flagged: false, correctedWeight: '' });
+        if (id === 'allPortions') Object.assign(c, { flagged: false, correctedWeight: '' });
+        // SIT approval belongs to one facility. Once it may be another one, it has to be checked again.
+        if (['da', 'planner', 'driverThere'].includes(id)) Object.assign(c, { daApproved: '', rerouteAsked: false, rerouted: false });
+        if (id === 'da') Object.assign(c, { planner: '', plannerAsked: false });
+        if (['da', 'planner'].includes(id)) Object.assign(c, { driverTold: false, driverThere: false });
+    }
+
+    // Puts the words of this shipment into a text from steps.js
+    const words = (text, c, value) => text
+        .replace('{load}', c.load || 'shipment')
+        .replace('{weight}', () => pounds(total(c) || 0))
+        .replace('{net}', () => pounds((c.load === 'split' ? portion(c) : total(c)) || 0))
+        .replace('{hauler}', () => pounds(weight(c.haulerWeight) || 0))
+        .replace('{value}', () => pounds(weight(value) || 0));
+
+    function factOf(check, c) {
+        const text = typeof check.fact === 'string' ? check.fact : check.fact?.[c[check.id]];
+        return text ? words(text, c, c[check.id]) : '';
+    }
+
+    // Each check is hidden, done, held, waiting or open. What to do next is the first open one,
+    // or the one put off longest ago when all of them were put off.
+    function read(c, now = Date.now()) {
         const checks = {};
+        const open = [];
         const waits = [];
-        let next = null;
         CHECKS.forEach(check => {
             const rule = RULES[check.id];
-            const needs = check.id !== 'arrived' && !s.arrived ? true : rule.needs ? rule.needs(s) : '';
-            const late = Boolean(rule.late && rule.late(s, now));
-            const state = rule.shown && !rule.shown(s) ? 'hidden'
-                : rule.done(s) ? 'done'
-                : needs ? 'held'
-                : rule.waits && rule.waits(s) && !late ? 'waiting' : 'open';
-            checks[check.id] = { state, needs: state === 'held' && typeof needs === 'string' ? needs : '' };
+            const late = Boolean(rule.late?.(c, now));
+            const state = rule.shown && !rule.shown(c) ? 'hidden'
+                : rule.done(c) ? 'done'
+                : (!c.arrived && check.id !== 'arrived') || (rule.ready && !rule.ready(c)) ? 'held'
+                : rule.waits?.(c) && !late ? 'waiting' : 'open';
+            checks[check.id] = state;
             if (state === 'waiting') waits.push(check);
-            if (state === 'open' && !next) next = late ? { ...check, next: check.late } : check;
+            if (state === 'open') open.push(late ? { ...check, ask: check.late } : check);
         });
+        const next = [...open].sort((a, b) => c.later.indexOf(a.id) - c.later.indexOf(b.id))[0] || null;
+
+        const steps = STEPS.map(step => {
+            const seen = step.checks.filter(check => checks[check.id] !== 'hidden');
+            const fact = seen.filter(check => checks[check.id] === 'done').map(check => factOf(check, c)).filter(Boolean).join(', ');
+            return {
+                title: step.title,
+                fact: fact.charAt(0).toUpperCase() + fact.slice(1),
+                done: seen.filter(check => checks[check.id] === 'done'),
+                state: seen.every(check => checks[check.id] === 'done') ? 'done' : seen.some(check => checks[check.id] === 'waiting') ? 'waiting' : ''
+            };
+        });
+
         const group = next ? 'todo'
             : !waits.length ? 'cleared'
-            : !s.arrived ? 'coming'
+            : !c.arrived ? 'coming'
             : waits.length === 1 && waits[0].id === 'approved' ? 'pend' : 'waiting';
-        return { checks, next, waits, group, needsCorrection: needsCorrection(s) };
+        return { checks, open, next, waits, steps, group, short: short(c) && !corrected(c) };
     }
 
-    return { weight, sheet, change, read, docsDue, CHECKS, REMEMBERS_LOAD };
+    // Why a typed weight can't be used, or nothing if it can
+    function problem(c, id, text) {
+        if (!weight(text)) return 'Numbers only, like 4200';
+        if (id === 'portionWeight' && weight(text) >= total(c)) return `This portion has to be less than ${pounds(total(c))} lb`;
+        return '';
+    }
+
+    return { weight, pounds, card, change, read, words, problem, docsDue, CHECKS, REMEMBERS_LOAD };
 })();

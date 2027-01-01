@@ -4,55 +4,63 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SIT Clearing</title>
-    <meta name="description" content="A sheet for each precleared shipment that says what to do next to clear it for SIT.">
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ffe45c'/%3E%3Cpath d='M8 17l6 6L25 10' fill='none' stroke='%2316181d' stroke-width='4'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="css/styles.css?v=1.1.0">
+    <meta name="description" content="A card for each precleared shipment that asks for one thing at a time until it is cleared for SIT.">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffe45c'/%3E%3Cpath d='M8 17l6 6L25 10' fill='none' stroke='%231b1b1a' stroke-width='4'/%3E%3C/svg%3E">
+    <link rel="preload" href="fonts/AtkinsonHyperlegibleNext.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="css/styles.css?v=2.0.0">
 </head>
 <body>
-
-<header class="top"><h1>SIT Clearing</h1></header>
 
 <main class="page">
 
     <!-- The shipments, grouped by where they stand. app.js fills in the groups -->
     <section class="list" aria-label="Shipments">
+        <h1>SIT Clearing</h1>
         <form id="add" autocomplete="off">
-            <label for="add-name">Add a precleared shipment</label>
+            <label class="vh" for="add-name">Add a precleared shipment</label>
             <div class="add-row">
-                <input type="text" id="add-name" maxlength="60" spellcheck="false" placeholder="GBL, name or both">
-                <button type="submit" class="button">Add</button>
+                <input type="text" id="add-name" maxlength="60" spellcheck="false" placeholder="Add a GBL or name" aria-describedby="add-hint">
+                <button type="submit">Add</button>
             </div>
             <p class="error" id="add-error" role="alert" hidden></p>
-            <p class="hint">Precleared within 24 hours of arrival: the member confirmed SIT is needed, and it is in DPS Remarks. You can paste a whole list, one shipment per line.</p>
+            <p class="hint" id="add-hint">Precleared only: the member confirmed SIT, and it is in DPS Remarks. Paste a list to add several.</p>
         </form>
         <div id="groups"></div>
     </section>
 
-    <!-- The open sheet. app.js builds the steps from data/steps.js -->
-    <section class="sheet" id="sheet" aria-labelledby="name-label" hidden>
+    <!-- The open card. What to do now stays at the top, and what is known is added under it -->
+    <div class="stage" id="stage" hidden>
         <a class="back" href="#">All shipments</a>
-        <label class="vh" id="name-label" for="name">Shipment</label>
-        <input type="text" class="name" id="name" maxlength="60" spellcheck="false" autocomplete="off">
-        <div class="next" id="next" role="status">
-            <p class="next-label" id="next-label"></p>
-            <p class="next-text" id="next-text"></p>
-            <p class="next-more" id="next-more" hidden></p>
-        </div>
-        <div id="steps"></div>
-        <button type="button" class="link" id="remove">Remove this sheet</button>
-    </section>
+        <article class="card" aria-labelledby="name-label">
+            <header class="card-head">
+                <label class="vh" id="name-label" for="name">Shipment</label>
+                <input type="text" id="name" maxlength="60" spellcheck="false" autocomplete="off">
+                <p class="pips" id="pips" role="img"></p>
+            </header>
+            <div class="now" id="now" tabindex="-1" role="group">
+                <div id="asks"></div>
+                <div class="now-foot">
+                    <button type="button" class="quiet" id="undo">Undo</button>
+                    <button type="button" class="quiet" id="later" title="Ask this one again later">Later</button>
+                </div>
+            </div>
+            <div class="waits" id="waits"></div>
+            <div class="facts" id="facts"></div>
+        </article>
+        <button type="button" class="quiet remove" id="remove">Remove this card</button>
+    </div>
 
-    <p class="empty" id="empty">Each shipment you add gets its own sheet. Tick what is done, and the sheet says what to do next.</p>
+    <p class="empty" id="empty">Add the shipments that were precleared this morning. Each one gets a card that asks for one thing at a time.</p>
 </main>
 
 <p class="vh" id="say" role="status"></p>
 <div class="toast" id="toast" hidden>
     <p id="toast-text" role="status"></p>
-    <button type="button" class="link" id="undo">Undo</button>
+    <button type="button" class="quiet" id="put-back">Undo</button>
 </div>
 
-<script src="data/steps.js?v=1.1.0"></script>
-<script src="js/rules.js?v=1.1.0"></script>
-<script src="js/app.js?v=1.1.0"></script>
+<script src="data/steps.js?v=2.0.0"></script>
+<script src="js/rules.js?v=2.0.0"></script>
+<script src="js/app.js?v=2.0.0"></script>
 </body>
 </html>
