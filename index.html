@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SIT Clearing</title>
+    <meta name="description" content="A sheet for each precleared shipment that says what to do next to clear it for SIT.">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ffe45c'/%3E%3Cpath d='M8 17l6 6L25 10' fill='none' stroke='%2316181d' stroke-width='4'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/styles.css?v=1.1.0">
+</head>
+<body>
+
+<header class="top"><h1>SIT Clearing</h1></header>
+
+<main class="page">
+
+    <!-- The shipments, grouped by where they stand. app.js fills in the groups -->
+    <section class="list" aria-label="Shipments">
+        <form id="add" autocomplete="off">
+            <label for="add-name">Add a precleared shipment</label>
+            <div class="add-row">
+                <input type="text" id="add-name" maxlength="60" spellcheck="false" placeholder="GBL, name or both">
+                <button type="submit" class="button">Add</button>
+            </div>
+            <p class="error" id="add-error" role="alert" hidden></p>
+            <p class="hint">Precleared within 24 hours of arrival: the member confirmed SIT is needed, and it is in DPS Remarks. You can paste a whole list, one shipment per line.</p>
+        </form>
+        <div id="groups"></div>
+    </section>
+
+    <!-- The open sheet. app.js builds the steps from data/steps.js -->
+    <section class="sheet" id="sheet" aria-labelledby="name-label" hidden>
+        <a class="back" href="#">All shipments</a>
+        <label class="vh" id="name-label" for="name">Shipment</label>
+        <input type="text" class="name" id="name" maxlength="60" spellcheck="false" autocomplete="off">
+        <div class="next" id="next" role="status">
+            <p class="next-label" id="next-label"></p>
+            <p class="next-text" id="next-text"></p>
+            <p class="next-more" id="next-more" hidden></p>
+        </div>
+        <div id="steps"></div>
+        <button type="button" class="link" id="remove">Remove this sheet</button>
+    </section>
+
+    <p class="empty" id="empty">Each shipment you add gets its own sheet. Tick what is done, and the sheet says what to do next.</p>
+</main>
+
+<p class="vh" id="say" role="status"></p>
+<div class="toast" id="toast" hidden>
+    <p id="toast-text" role="status"></p>
+    <button type="button" class="link" id="undo">Undo</button>
+</div>
+
+<script src="data/steps.js?v=1.1.0"></script>
+<script src="js/rules.js?v=1.1.0"></script>
+<script src="js/app.js?v=1.1.0"></script>
+</body>
+</html>
