@@ -7,7 +7,7 @@
     <meta name="description" content="A card for each precleared shipment that asks for one thing at a time until it is cleared for SIT.">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffe45c'/%3E%3Cpath d='M8 17l6 6L25 10' fill='none' stroke='%231b1b1a' stroke-width='4'/%3E%3C/svg%3E">
     <link rel="preload" href="fonts/AtkinsonHyperlegibleNext.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="css/styles.css?v=2.0.0">
+    <link rel="stylesheet" href="css/styles.css?v=2.1.0">
 </head>
 <body>
 
@@ -15,7 +15,10 @@
 
     <!-- The shipments, grouped by where they stand. app.js fills in the groups -->
     <section class="list" aria-label="Shipments">
-        <h1>SIT Clearing</h1>
+        <header class="list-head">
+            <h1>SIT Clearing</h1>
+            <button type="button" class="outlined" id="export-open">Export to Excel</button>
+        </header>
         <form id="add" autocomplete="off">
             <label class="vh" for="add-name">Add a precleared shipment</label>
             <div class="add-row">
@@ -36,6 +39,7 @@
                 <label class="vh" id="name-label" for="name">Shipment</label>
                 <input type="text" id="name" maxlength="60" spellcheck="false" autocomplete="off">
                 <p class="pips" id="pips" role="img"></p>
+                <p class="status" id="status"></p>
             </header>
             <div class="now" id="now" tabindex="-1" role="group">
                 <div id="asks"></div>
@@ -53,14 +57,38 @@
     <p class="empty" id="empty">Add the shipments that were precleared this morning. Each one gets a card that asks for one thing at a time.</p>
 </main>
 
+<!-- Opens from Export to Excel. The second part takes the place of the first once the file is made -->
+<dialog class="export" id="export" aria-labelledby="export-title">
+    <div id="export-pick">
+        <h2 id="export-title">Export to Excel</h2>
+        <p id="export-cleared"></p>
+        <label class="tick" id="export-pend-row"><input type="checkbox" id="export-pend"> <span id="export-pend-text"></span></label>
+        <p class="error" id="export-left"></p>
+        <div class="answers">
+            <button type="button" class="answer main" id="export-go">Download</button>
+            <button type="button" class="answer" data-close>Cancel</button>
+        </div>
+    </div>
+    <div id="export-done" hidden>
+        <h2 id="export-done-title" tabindex="-1"></h2>
+        <p id="export-file"></p>
+        <div class="answers">
+            <button type="button" class="answer" id="export-remove"></button>
+            <button type="button" class="answer main" data-close>Done</button>
+        </div>
+    </div>
+</dialog>
+
 <p class="vh" id="say" role="status"></p>
 <div class="toast" id="toast" hidden>
     <p id="toast-text" role="status"></p>
     <button type="button" class="quiet" id="put-back">Undo</button>
 </div>
 
-<script src="data/steps.js?v=2.0.0"></script>
-<script src="js/rules.js?v=2.0.0"></script>
-<script src="js/app.js?v=2.0.0"></script>
+<script src="data/steps.js?v=2.1.0"></script>
+<script src="data/export.js?v=2.1.0"></script>
+<script src="js/rules.js?v=2.1.0"></script>
+<script src="js/excel.js?v=2.1.0"></script>
+<script src="js/app.js?v=2.1.0"></script>
 </body>
 </html>

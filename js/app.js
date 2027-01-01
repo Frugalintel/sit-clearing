@@ -216,7 +216,7 @@
 
     // 1, 2 and 3 press the answers, Enter the main button. Not while typing.
     addEventListener('keydown', event => {
-        if ($('stage').hidden || event.repeat || event.altKey || event.target.closest?.('input')) return;
+        if ($('stage').hidden || $('export').open || event.repeat || event.altKey || event.target.closest?.('input')) return;
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) { event.preventDefault(); undo(); return; }
         if (event.ctrlKey || event.metaKey || (event.key === 'Enter' && event.target.closest?.('button, a'))) return;
         const button = /^([1-9]|Enter)$/.test(event.key) && $('asks').querySelector(`[data-hot="${event.key}"]`);
@@ -225,6 +225,9 @@
 
 
     /* ---------- The list ---------- */
+
+    // What is late comes first
+    const inOrder = (some, read) => [...some].sort((a, b) => read(b).late - read(a).late);
 
     const say = (facts, c) => facts.next ? Rules.words(facts.next.ask, c) : `Waiting on ${facts.waits.map(check => check.wait).join(' and ')}`;
 
@@ -254,16 +257,17 @@
             const row = make('li', 'item');
             const link = Object.assign(make('a', 'item-link'), { href: `#${c.id}` });
             const name = make('span', 'item-name');
+            const late = make('span', 'item-late', 'Late');
             const next = make('span', 'item-next');
             // The one answer that can be given from the list, since it comes in by phone or email at any moment
-            const arrived = makeButton('item-arrived', 'Arrived', () => {
+            const arrived = makeButton('outlined', 'Arrived', () => {
                 const card = cards.find(other => other.id === c.id);
                 change(card, { arrived: true });
                 goTo(card);
             });
-            link.append(name, next);
+            link.append(name, late, next);
             row.append(link, arrived);
-            rows.set(c.id, { row, link, name, next, arrived });
+            rows.set(c.id, { row, link, name, late, next, arrived });
         }
         return rows.get(c.id);
     }
@@ -272,12 +276,13 @@
         const focused = document.activeElement;
         const facts = new Map(cards.map(c => [c, Rules.read(c)]));
         groups.forEach(({ id, title, el, name, list }) => {
-            const members = cards.filter(c => facts.get(c).group === id);
+            const members = inOrder(cards.filter(c => facts.get(c).group === id), c => facts.get(c));
             el.hidden = !members.length;
             put(name, `${title} ${members.length}`);
             const wanted = members.map(c => {
                 const part = rowFor(c);
                 put(part.name, c.name);
+                part.late.hidden = !facts.get(c).late;
                 part.arrived.hidden = id !== 'coming';
                 part.arrived.setAttribute('aria-label', `${c.name} has arrived`);
                 // The heading already says it for the other groups
@@ -300,6 +305,16 @@
     const clock = time => new Date(time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     const boxValue = (id, c) => Rules.REMEMBERS_LOAD.includes(id) ? c.load : true;
 
+    function makeField(dated) {
+        if (!dated) return Object.assign(make('input'), { type: 'text', inputMode: 'numeric', maxLength: 12, autocomplete: 'off' });
+        const input = Object.assign(make('input'), { type: 'date' });
+        // The calendar ends today, also on a page that was left open overnight
+        const upToToday = () => { input.max = Rules.isoDay(Date.now()); };
+        upToToday();
+        ['focus', 'pointerdown'].forEach(type => input.addEventListener(type, upToToday));
+        return input;
+    }
+
     function askItem(check, c, waiting) {
         const title = waiting ? `Waiting on ${check.wait}` : Rules.words(check.ask, c);
         const hint = check.id === 'docsWeight' ? (waiting ? `Docs has until ${clock(Rules.docsDue(c))}` : '') : check.hint ? Rules.words(check.hint, c) : '';
@@ -321,11 +336,20 @@
         if (check.kind === 'choice') {
             Object.entries(check.options).forEach(([value, text]) => answers.append(makeButton('answer', text, () => answer({ [check.id]: value }))));
         }
-        if (check.kind === 'weight') {
+        if (check.kind === 'date') {
+            [['Today', 0], ['Yesterday', 1]].forEach(([text, back]) => answers.append(makeButton('answer', text, () => {
+                const day = new Date();
+                day.setDate(day.getDate() - back);
+                answer({ [check.id]: Rules.isoDay(day) });
+            })));
+        }
+        if (['weight', 'date'].includes(check.kind)) {
+            const dated = check.kind === 'date';
             const draft = `${c.id}/${check.id}`;
-            const form = make('form', 'field');
+            const form = Object.assign(make('form', 'field'), { noValidate: true });       // what is wrong is said under the field
             const box = make('label', 'field-box');
-            const input = Object.assign(make('input'), { type: 'text', inputMode: 'numeric', maxLength: 12, autocomplete: 'off', value: drafts.get(draft) || '' });
+            const input = makeField(dated);
+            input.value = drafts.get(draft) || '';
             const error = text => {
                 put(line, text || hint);
                 line.classList.toggle('error', Boolean(text));
@@ -338,12 +362,16 @@
                 event.preventDefault();
                 const problem = Rules.problem(current(), check.id, input.value);
                 error(problem);
-                if (problem) { input.focus(); return; }
-                const value = Rules.pounds(Rules.weight(input.value));
+                if (problem) {
+                    if (dated) input.blur();        // so that typing starts at the month again
+                    input.focus();
+                    return;
+                }
+                const value = dated ? input.value : Rules.pounds(Rules.weight(input.value));
                 drafts.delete(draft);
                 answer({ [check.id]: value });
             });
-            box.append(input, make('span', '', 'lb'));
+            box.append(input, ...(dated ? [] : [make('span', '', 'lb')]));
             form.append(box, Object.assign(make('button', 'answer main', 'Save'), { type: 'submit' }));
             answers.append(form);
         }
@@ -411,16 +439,27 @@
             }
             const box = make('label', 'field-box');
             const error = make('p', 'error');
-            const input = Object.assign(make('input'), { type: 'text', inputMode: 'numeric', maxLength: 12, autocomplete: 'off' });
+            const dated = check.kind === 'date';
+            const input = makeField(dated);
             input.setAttribute('aria-labelledby', name.id);
-            // Emptied, it is asked again above
-            input.addEventListener('change', () => {
-                const problem = input.value.trim() ? Rules.problem(current(), check.id, input.value) : '';
+            // A weight that is emptied is asked again above
+            const save = () => {
+                if (input.value === current()[check.id]) { put(error, ''); return; }
+                const problem = dated || input.value.trim() ? Rules.problem(current(), check.id, input.value) : '';
                 put(error, problem);
-                if (!problem) set(input.value.trim() ? Rules.pounds(Rules.weight(input.value)) : '');
+                if (!problem) set(dated || !input.value.trim() ? input.value : Rules.pounds(Rules.weight(input.value)));
+            };
+            // A date that is being typed already counts as changed after each digit, so that one is saved on the way out.
+            // One that is picked from the calendar is saved at once.
+            let typing = false;
+            input.addEventListener('pointerdown', () => { typing = false; });
+            input.addEventListener('keydown', event => {
+                if (event.key === 'Enter') input.blur();
+                else if (event.key !== 'Tab') typing = dated;
             });
-            input.addEventListener('keydown', event => { if (event.key === 'Enter') input.blur(); });
-            box.append(input, make('span', '', 'lb'));
+            input.addEventListener('change', () => { if (!typing) save(); });
+            input.addEventListener('blur', () => { if (typing) { typing = false; save(); } });
+            box.append(input, ...(dated ? [] : [make('span', '', 'lb')]));
             el.append(name, box, error);
             return el;
         } };
@@ -444,7 +483,7 @@
             if (open) step.done.forEach((check, n) => {
                 const part = edit.children[n];
                 part.querySelectorAll('[data-value]').forEach(button => button.setAttribute('aria-pressed', button.dataset.value === c[check.id]));
-                const input = part.querySelector('input[type="text"]');
+                const input = part.querySelector('.field-box input');
                 if (input && document.activeElement !== input && !part.querySelector('.error').textContent) input.value = c[check.id];
             });
         });
@@ -461,6 +500,70 @@
     };
 
 
+    /* ---------- Export to Excel ---------- */
+
+    const PEND = 'sitClearingExportPend';       // whether the last export had the ones that are SIT PEND
+    const plural = (count, one, more) => `${count} ${count === 1 ? one : more}`;
+    const inGroup = id => cards.filter(c => Rules.read(c).group === id);
+    const exported = () => [...inGroup('cleared'), ...($('export-pend').checked ? inGroup('pend') : [])];
+    let sent = [];      // the cleared ones in the file that was just made
+
+    function renderExport() {
+        const cleared = inGroup('cleared').length;
+        const pend = inGroup('pend').length;
+        const left = cards.filter(c => c.arrived && !c.submitted);
+        put($('export-cleared'), cleared ? `${plural(cleared, 'cleared shipment', 'cleared shipments')} will be in the file.` : 'No shipments are cleared yet.');
+        $('export-pend-row').hidden = !pend;
+        put($('export-pend-text'), `Also add ${plural(pend, 'shipment that is', 'shipments that are')} SIT PEND`);
+        $('export-left').hidden = !left.length;
+        const names = left.slice(0, 5).map(c => c.name).join(', ') + (left.length > 5 ? ` and ${left.length - 5} more` : '');
+        put($('export-left'), `Arrived, but not submitted for SIT yet: ${names}`);
+        $('export-go').disabled = !exported().length;
+    }
+
+    $('export-open').addEventListener('click', () => {
+        try { $('export-pend').checked = localStorage.getItem(PEND) === 'yes'; } catch { /* stays off */ }
+        $('export-pick').hidden = false;
+        $('export-done').hidden = true;
+        $('export').setAttribute('aria-labelledby', 'export-title');
+        renderExport();
+        $('export').showModal();
+        ($('export-go').disabled ? $('export').querySelector('[data-close]') : $('export-go')).focus();
+    });
+    $('export-pend').addEventListener('change', () => {
+        try { localStorage.setItem(PEND, $('export-pend').checked ? 'yes' : 'no'); } catch { /* asked again next time */ }
+        renderExport();
+    });
+    $('export').querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => $('export').close()));
+
+    $('export-go').addEventListener('click', () => {
+        const rows = exported();
+        if (!rows.length) return;
+        sent = rows.filter(c => c.approved).map(c => c.id);
+        const name = `${EXPORT_FILE.replace('{today}', Rules.isoDay(Date.now()))}.xlsx`;
+        const file = Excel.file('Cleared for SIT', EXPORT, rows.map(c => EXPORT.map(({ value }) => Rules.column(c, value))));
+        const link = Object.assign(make('a'), { href: URL.createObjectURL(file), download: name });
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+
+        put($('export-done-title'), `${plural(rows.length, 'shipment', 'shipments')} exported`);
+        put($('export-file'), `Look for “${name}” in your downloads.${sent.length ? ' Once you have checked it, you can take the cleared ones off the list.' : ''}`);
+        $('export-remove').hidden = !sent.length;
+        put($('export-remove'), `Remove ${sent.length} cleared`);
+        $('export-pick').hidden = true;
+        $('export-done').hidden = false;
+        $('export').setAttribute('aria-labelledby', 'export-done-title');
+        $('export-done-title').focus();
+    });
+    $('export-remove').addEventListener('click', () => {
+        const gone = cards.filter(c => sent.includes(c.id) && Rules.read(c).group === 'cleared');
+        $('export').close();
+        if (gone.length) removeCards(gone, `Removed ${plural(gone.length, 'cleared shipment', 'cleared shipments')}.`);
+    });
+
+
     /* ---------- Showing it all ---------- */
 
     function renderCard(c, moving) {
@@ -469,12 +572,15 @@
         const before = boxes.map(el => el.offsetHeight);
         if (document.activeElement !== $('name')) $('name').value = c.name;
 
+        put($('status'), Rules.words(STATUS[facts.status], c));
+        $('status').classList.toggle('error', facts.late);
+
         const mode = facts.next ? 'next' : facts.waits.length ? 'waiting' : 'cleared';
         $('now').dataset.mode = mode;
         const items = facts.next ? [askItem(facts.next, c, false)] : facts.waits.map(check => askItem(check, c, true));
         if (mode === 'cleared') items.push({ key: `${c.id}|cleared`, build: () => { const el = make('div', 'ask'); el.append(make('h2', 'ask-title', 'Cleared for SIT'), make('p', 'ask-hint')); return el; } });
         // Nothing left to do here, so the way to the next shipment that needs something
-        const other = !facts.next && cards.find(another => another !== c && Rules.read(another).group === 'todo');
+        const other = !facts.next && inOrder(cards.filter(another => another !== c && Rules.read(another).group === 'todo'), Rules.read)[0];
         if (other) items.push({ key: `go|${other.id}|${other.name}`, build: () => { const el = make('div', 'ask'); el.append(makeButton('answer main go', `Next: ${other.name}`, () => goTo(other)), make('p', 'ask-hint')); return el; } });
         const fresh = keyed($('asks'), items);
         setKeys();
@@ -523,7 +629,7 @@
         render();
         scrollTo(0, 0);
     });
-    setInterval(render, 20000);     // for a docs team that has run out of time
+    setInterval(render, 20000);     // for a docs team that has run out of time, and a day that has passed
     wide.addEventListener('change', render);
     render();
     if (!cards.length) $('add-name').focus();

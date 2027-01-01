@@ -19,6 +19,12 @@ const Rules = (() => {
     }
     const pounds = number => number.toLocaleString('en-US');
 
+    // Dates are kept as 2027-01-31, in the time of this computer, so they compare and sort as text
+    const isoDay = time => { const d = new Date(time); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
+    const isDay = text => /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().startsWith(text);
+    const monthDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+    const shortDay = text => isDay(text) ? monthDay.format(new Date(`${text}T12:00`)) : '';
+
     // The weight that is entered: from the start, by docs, or by the rep with the hauler's weight
     function entered(c) {
         if (!c.notEntered) return weight(c.weight);
@@ -46,6 +52,7 @@ const Rules = (() => {
 
     const RULES = {
         arrived:         { done: c => c.arrived, waits: () => true },
+        arrivedOn:       { done: c => isDay(c.arrivedOn), shown: c => c.arrived },
 
         notEntered:      { done: c => c.notEntered, shown: c => c.notEntered },
         weight:          { done: c => Boolean(weight(c.weight)), shown: c => !c.notEntered },
@@ -69,7 +76,7 @@ const Rules = (() => {
 
         // These two remember whether it was a whole or a split. If that answer changes, they have to be done again.
         toldService:     { done: c => Boolean(c.load) && c.toldService === c.load, ready: c => Boolean(c.load) },
-        arrivedDps:      { done: c => Boolean(c.load) && c.arrivedDps === c.load, ready: c => weightDone(c) && daDone(c) },
+        arrivedDps:      { done: c => Boolean(c.load) && c.arrivedDps === c.load, ready: c => isDay(c.arrivedOn) && weightDone(c) && daDone(c) },
 
         reweigh:         { done: c => Boolean(c.reweigh) },
         advised:         { done: c => c.advised, shown: c => c.reweigh === 'needed' },
@@ -77,9 +84,12 @@ const Rules = (() => {
 
         offload:         { done: c => c.offload, ready: c => daDone(c) && reweighDone(c) },
         submitted:       { done: c => c.submitted, ready: c => RULES.arrivedDps.done(c) },
+        submittedOn:     { done: () => true, shown: c => c.submitted && isDay(c.submittedOn) },
         pend:            { done: c => c.pend, ready: c => c.submitted },
-        approved:        { done: c => c.approved, ready: c => c.pend, waits: () => true }
+        approved:        { done: c => c.approved, ready: c => c.pend, waits: () => true },
+        approvedOn:      { done: () => true, shown: c => c.approved && isDay(c.approvedOn) }
     };
+    const DATED = ['arrived', 'submitted', 'approved'];     // their date is filled in when they are pressed
     const REMEMBERS_LOAD = ['toldService', 'arrivedDps'];
     const ASKED = ['haulerAsked', 'plannerAsked', 'heavyAsked'];        // someone has been asked and hasn't answered
 
@@ -122,6 +132,9 @@ const Rules = (() => {
         c[id] = value;
         c.later = c.later.filter(other => other !== id);
         if (before === value) return;
+        if (DATED.includes(id)) c[`${id}On`] = value ? isoDay(Date.now()) : '';
+        // DPS has the old date, so it has to be arrived there again
+        if ((id === 'arrivedOn' && before) || (id === 'arrived' && !value)) c.arrivedDps = '';
         if (id === 'docs') Object.assign(c, { docsAt: value === 'yes' ? Date.now() : 0, docsWeight: '' });
         // "All portions" was answered for the weight as it was. A first weight leaves it alone.
         if (before && ['notEntered', 'docs', 'weight', 'docsWeight', 'haulerWeight'].includes(id)) Object.assign(c, { allPortions: '', flagged: false, correctedWeight: '' });
@@ -138,7 +151,12 @@ const Rules = (() => {
         .replace('{weight}', () => pounds(total(c) || 0))
         .replace('{net}', () => pounds((c.load === 'split' ? portion(c) : total(c)) || 0))
         .replace('{hauler}', () => pounds(weight(c.haulerWeight) || 0))
-        .replace('{value}', () => pounds(weight(value) || 0));
+        .replace('{value}', () => pounds(weight(value) || 0))
+        .replace('{arrived}', () => shortDay(c.arrivedOn))
+        .replace('{submitted}', () => shortDay(c.submittedOn))
+        .replace('{approved}', () => shortDay(c.approvedOn))
+        .replace('{today}', () => shortDay(isoDay(Date.now())))
+        .trim();
 
     function factOf(check, c) {
         const text = typeof check.fact === 'string' ? check.fact : check.fact?.[c[check.id]];
@@ -179,15 +197,43 @@ const Rules = (() => {
             : !waits.length ? 'cleared'
             : !c.arrived ? 'coming'
             : waits.length === 1 && waits[0].id === 'approved' ? 'pend' : 'waiting';
-        return { checks, open, next, waits, steps, group, short: short(c) && !corrected(c) };
+        // It has to be arrived and submitted for SIT on the day it arrives
+        const late = c.arrived && !c.submitted && isDay(c.arrivedOn) && c.arrivedOn < isoDay(now);
+        const status = !c.arrived ? 'coming' : c.approved ? 'approved' : c.submitted ? 'submitted' : !isDay(c.arrivedOn) ? 'undated' : late ? 'late' : 'today';
+        return { checks, open, next, waits, steps, group, late, status, short: short(c) && !corrected(c) };
     }
 
-    // Why a typed weight can't be used, or nothing if it can
+    // Why what was typed can't be used, or nothing if it can
     function problem(c, id, text) {
+        if (id.endsWith('On')) {
+            if (!isDay(text)) return 'Fill in the whole date';
+            if (text > isoDay(Date.now())) return 'This date has not come yet';
+            if (text < isoDay(Date.now() - 183 * 864e5)) return 'Check the year';
+            // It arrives, is submitted and is approved, in that order. A date that isn't known is passed over.
+            const order = [['arrivedOn', 'It arrived'], ['submittedOn', 'It was submitted'], ['approvedOn', 'It was approved']].filter(([other]) => other === id || isDay(c[other]));
+            const at = order.findIndex(([other]) => other === id);
+            const [before, after] = [order[at - 1], order[at + 1]];
+            if (before && text < c[before[0]]) return `${before[1]} ${shortDay(c[before[0]])}, so it can’t be before that`;
+            if (after && text > c[after[0]]) return `${after[1]} ${shortDay(c[after[0]])}, so it can’t be after that`;
+            return '';
+        }
         if (!weight(text)) return 'Numbers only, like 4200';
         if (id === 'portionWeight' && weight(text) >= total(c)) return `This portion has to be less than ${pounds(total(c))} lb`;
         return '';
     }
 
-    return { weight, pounds, card, change, read, words, problem, docsDue, CHECKS, REMEMBERS_LOAD };
+    // What goes in a column of data/export.js
+    const column = (c, value) => ({
+        shipment: c.name,
+        arrived: c.arrivedOn,
+        load: c.load === 'split' ? 'Split' : 'Whole',
+        storage: c.load === 'split' ? portion(c) : total(c),
+        total: total(c),
+        heavy: reweigh(c) ? weight(c.heavyWeight) : null,
+        status: c.approved ? 'Approved' : 'SIT PEND',
+        submitted: c.submittedOn,
+        approved: c.approvedOn
+    })[value];
+
+    return { weight, pounds, isoDay, isDay, column, card, change, read, words, problem, docsDue, CHECKS, REMEMBERS_LOAD };
 })();

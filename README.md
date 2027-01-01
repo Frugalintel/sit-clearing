@@ -7,8 +7,9 @@ A card for each shipment that is being cleared for SIT. The card asks for one th
 ## How to use it
 
 1. In the morning, add every precleared shipment: type the GBL or name and press Enter, or paste a whole list with one shipment per line.
-2. When a shipment arrives, press Arrived beside it. Its card opens.
+2. When a shipment arrives, press Arrived beside it. Its card opens, with today as the arrival date.
 3. Answer what the yellow box asks. The answer moves into the card below, and the next question takes its place.
+4. At the end of the day, press Export to Excel and send the file off.
 
 Precleared means that within 24 hours of arrival customer service reached the member, the member confirmed SIT is needed, and it is in DPS Remarks. Only add a shipment once that is done.
 
@@ -33,6 +34,19 @@ The list shows where every shipment stands:
 | SIT PEND | Submitted, and waiting on approval in DPS |
 | Cleared | SIT is approved. Remove all takes these off the list |
 
+## The day it arrives
+
+A shipment has to be arrived in DPS and submitted for SIT on the day it arrives. The card says so under the name, and the DPS step gives the date to arrive it on.
+
+- From the next day on, a shipment that is not submitted yet is marked Late and comes first in its group.
+- If it arrived on another day, press Arrival in the card and change the date. If it was already arrived in DPS, the card asks for that again, because DPS has the old date.
+
+## Export to Excel
+
+The button makes an Excel file of every cleared shipment: its arrival date, whole or split, the weights, and the dates it was submitted and approved. You can also add the ones that are SIT PEND. Before you download, it names every shipment that has arrived but is not submitted yet.
+
+After you have checked the file, you can take the cleared ones off the list, so that they are not in tomorrow's file too.
+
 ## What it asks, and when
 
 | Step | What has to happen first |
@@ -43,7 +57,7 @@ The list shows where every shipment stands:
 | Tell customer service the whole or split has arrived | Whole or split is known |
 | Reweigh: hauler and DA advised, heavy weight in | The shipment has arrived |
 | Authorize the DA to offload | The DA is correct and SIT approved, and the heavy weight is in or no reweigh is needed |
-| Arrive in DPS as a whole or split | The weight is done, and the DA is correct and SIT approved. This can be before the offload |
+| Arrive in DPS on the arrival date, as a whole or split | The arrival date is known, the weight is done, and the DA is correct and SIT approved. This can be before the offload |
 | Submit for SIT in DPS | Arrived in DPS |
 | Update the task to SIT PEND | Submitted for SIT |
 | SIT approved in DPS | The task says SIT PEND |
@@ -64,16 +78,18 @@ When something is not right, the card says who to go to:
 
 ## Where the cards are kept
 
-In your browser, on your computer. Nothing is sent anywhere. That also means a coworker or another computer does not see your cards, and clearing the browser's data removes them.
+In your browser, on your computer. Nothing is sent anywhere, and the Excel file is made on your computer too. That also means a coworker or another computer does not see your cards, and clearing the browser's data removes them.
 
 ## Changing things
 
 | To change | Edit |
 | --- | --- |
 | The questions, the answers, what the card says about them, and the names of the groups | `data/steps.js` |
+| The columns of the Excel file, their order, and the name of the file | `data/export.js` |
 | What has to happen before what | `js/rules.js`. `DOCS_MINUTES` is the time the docs team gets |
 | Colors and sizes | the block at the top of `css/styles.css` |
 | The page itself: the list, saving, the open card | `js/app.js` |
+| How the Excel file is made | `js/excel.js` |
 
 After changing a file, raise its `?v=` number in `index.html` so browsers load the new copy.
 

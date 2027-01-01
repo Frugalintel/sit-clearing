@@ -2,8 +2,8 @@
    The words on a card, in the order the work is done. Edit the wording between the quotes,
    then raise the number after data/steps.js?v= in index.html.
 
-   Each step has one or more checks. A check is a box (one button), a choice (one button for each answer)
-   or a weight (a field). Its words:
+   Each step has one or more checks. A check is a box (one button), a choice (one button for each answer),
+   a weight (a field) or a date. Its words:
      ask      the question or the thing to do
      wait     what follows "Waiting on" while someone else has to act
      late     what it asks instead once the wait has taken too long
@@ -16,13 +16,15 @@
 
    Filled in for you: {load} is whole or split, {weight} the weight entered, {net} the weight going to
    storage, {hauler} the weight from the hauler, and {value} the weight typed in that check.
+   {arrived}, {submitted} and {approved} are the dates of those, and {today} is today.
 
    Keep each id as it is: it ties the words to their rule in js/rules.js and to the cards already saved. */
 const STEPS = [
     {
         title: 'Arrival',
         checks: [
-            { id: 'arrived', kind: 'box', wait: 'the shipment to arrive', button: 'It has arrived', label: 'It has arrived', fact: 'Arrived' }
+            { id: 'arrived', kind: 'box', wait: 'the shipment to arrive', button: 'It has arrived', hint: 'Its arrival date is set to today, {today}', label: 'It has arrived', fact: 'Arrived {arrived}' },
+            { id: 'arrivedOn', kind: 'date', ask: 'What date did it arrive?', hint: 'It is arrived in DPS on this date', label: 'Arrival date' }
         ]
     },
     {
@@ -111,18 +113,30 @@ const STEPS = [
     {
         title: 'DPS',
         checks: [
-            { id: 'arrivedDps', kind: 'box', ask: 'Arrive it in DPS as a {load}, {net} lb', button: 'Arrived', label: 'Arrived in DPS as a {load}', fact: 'Arrived as a {load}' },
-            { id: 'submitted', kind: 'box', ask: 'Submit for SIT in DPS', button: 'Submitted', label: 'Submitted for SIT', fact: 'submitted for SIT' }
+            { id: 'arrivedDps', kind: 'box', ask: 'Arrive in DPS on {arrived}, {load}, {net} lb', button: 'Arrived', label: 'Arrived in DPS as a {load}', fact: 'Arrived as a {load}' },
+            { id: 'submitted', kind: 'box', ask: 'Submit for SIT in DPS', button: 'Submitted', label: 'Submitted for SIT', fact: 'submitted for SIT {submitted}' },
+            { id: 'submittedOn', kind: 'date', label: 'Submitted on' }
         ]
     },
     {
         title: 'SIT',
         checks: [
             { id: 'pend', kind: 'box', ask: 'Update the task to SIT PEND', button: 'Updated', label: 'The task says SIT PEND', fact: 'Task says SIT PEND' },
-            { id: 'approved', kind: 'box', wait: 'SIT approval in DPS', button: 'It is approved', label: 'SIT is approved in DPS', fact: 'approved' }
+            { id: 'approved', kind: 'box', wait: 'SIT approval in DPS', button: 'It is approved', label: 'SIT is approved in DPS', fact: 'approved {approved}' },
+            { id: 'approvedOn', kind: 'date', label: 'Approved on' }
         ]
     }
 ];
+
+/* The line under the name of the shipment. A shipment has to be arrived and submitted for SIT on the day it arrives */
+const STATUS = {
+    coming: 'Not arrived yet',
+    undated: 'Arrived',
+    today: 'Arrived today, {arrived}. Clear it for SIT today',
+    late: 'Late: it arrived {arrived} and had to be cleared for SIT that day',
+    submitted: 'Submitted for SIT {submitted}',
+    approved: 'Cleared for SIT {approved}'
+};
 
 /* The groups in the list of shipments, in order */
 const GROUPS = {
