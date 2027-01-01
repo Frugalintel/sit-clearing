@@ -214,9 +214,11 @@
         focusNow();
     });
 
+    const colorsOpen = () => { try { return $('colors').matches(':popover-open'); } catch { return false; } };     // an older browser doesn't have it
+
     // 1, 2 and 3 press the answers, Enter the main button. Not while typing.
     addEventListener('keydown', event => {
-        if ($('stage').hidden || $('export').open || event.repeat || event.altKey || event.target.closest?.('input')) return;
+        if ($('stage').hidden || $('export').open || colorsOpen() || event.repeat || event.altKey || event.target.closest?.('input')) return;
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) { event.preventDefault(); undo(); return; }
         if (event.ctrlKey || event.metaKey || (event.key === 'Enter' && event.target.closest?.('button, a'))) return;
         const button = /^([1-9]|Enter)$/.test(event.key) && $('asks').querySelector(`[data-hot="${event.key}"]`);
@@ -600,7 +602,7 @@
         boxes.forEach((el, i) => grow(el, before[i]));
         fresh.forEach(el => el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE }));
         // The highlighter passes over what was just filled in
-        const marker = getComputedStyle(document.documentElement).getPropertyValue('--next');
+        const marker = getComputedStyle(document.documentElement).getPropertyValue('--flash');
         [...rows.fresh, ...rows.changed].forEach(el => el.firstChild.animate([{ background: marker }, { background: 'transparent' }], { duration: 900, easing: 'ease-in' }));
     }
 

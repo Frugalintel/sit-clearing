@@ -47,6 +47,12 @@ The button makes an Excel file of every cleared shipment: its arrival date, whol
 
 After you have checked the file, you can take the cleared ones off the list, so that they are not in tomorrow's file too.
 
+## Colors
+
+The round button beside Export to Excel opens the colors: light or dark, nine color sets, and your own. Auto goes along with the computer, so it turns dark when the computer does.
+
+Your own set is two colors, a highlighter for the box that says what to do now, and a background. Everything else follows from those two, and the words turn lighter or darker until they are easy to read. Dark keeps only a touch of the background. What you choose is kept in your browser, for you only.
+
 ## What it asks, and when
 
 | Step | What has to happen first |
@@ -87,7 +93,10 @@ In your browser, on your computer. Nothing is sent anywhere, and the Excel file 
 | The questions, the answers, what the card says about them, and the names of the groups | `data/steps.js` |
 | The columns of the Excel file, their order, and the name of the file | `data/export.js` |
 | What has to happen before what | `js/rules.js`. `DOCS_MINUTES` is the time the docs team gets |
-| Colors and sizes | the block at the top of `css/styles.css` |
+| The color sets | `data/looks.js`. Each one is a name and two colors |
+| How the other colors follow from those two, in light and dark | `js/look.js` |
+| Sizes | the block at the top of `css/styles.css` |
+| The Colors panel | `js/colors.js` |
 | The page itself: the list, saving, the open card | `js/app.js` |
 | How the Excel file is made | `js/excel.js` |
 

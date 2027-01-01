@@ -7,7 +7,11 @@
     <meta name="description" content="A card for each precleared shipment that asks for one thing at a time until it is cleared for SIT.">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffe45c'/%3E%3Cpath d='M8 17l6 6L25 10' fill='none' stroke='%231b1b1a' stroke-width='4'/%3E%3C/svg%3E">
     <link rel="preload" href="fonts/AtkinsonHyperlegibleNext.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="css/styles.css?v=2.1.0">
+    <meta name="theme-color" content="#ededeb">
+    <link rel="stylesheet" href="css/styles.css?v=2.2.0">
+    <!-- Here and not at the end, so that the page never shows in the wrong colors -->
+    <script src="data/looks.js?v=2.2.0"></script>
+    <script src="js/look.js?v=2.2.0"></script>
 </head>
 <body>
 
@@ -17,7 +21,10 @@
     <section class="list" aria-label="Shipments">
         <header class="list-head">
             <h1>SIT Clearing</h1>
-            <button type="button" class="outlined" id="export-open">Export to Excel</button>
+            <div class="list-tools">
+                <button type="button" class="outlined" id="colors-open" popovertarget="colors" aria-label="Colors" title="Colors"><i class="dot"></i></button>
+                <button type="button" class="outlined" id="export-open">Export to Excel</button>
+            </div>
         </header>
         <form id="add" autocomplete="off">
             <label class="vh" for="add-name">Add a precleared shipment</label>
@@ -57,6 +64,25 @@
     <p class="empty" id="empty">Add the shipments that were precleared this morning. Each one gets a card that asks for one thing at a time.</p>
 </main>
 
+<!-- Opens from the round button beside Export to Excel. colors.js fills in the color sets -->
+<div class="panel" id="colors" popover role="dialog" aria-labelledby="colors-title">
+    <h2 id="colors-title">Colors</h2>
+    <fieldset class="shades">
+        <legend class="vh">Light or dark</legend>
+        <label><input type="radio" class="vh" name="shade" value="light"><span>Light</span></label>
+        <label><input type="radio" class="vh" name="shade" value="dark"><span>Dark</span></label>
+        <label title="Goes along with this computer"><input type="radio" class="vh" name="shade" value="auto"><span>Auto</span></label>
+    </fieldset>
+    <fieldset class="looks" id="looks">
+        <legend class="vh">Color set</legend>
+    </fieldset>
+    <div class="wells">
+        <label><input type="color" id="own-next"><span>Highlighter</span></label>
+        <label><input type="color" id="own-page"><span>Background</span></label>
+    </div>
+    <p class="hint" id="colors-hint"></p>
+</div>
+
 <!-- Opens from Export to Excel. The second part takes the place of the first once the file is made -->
 <dialog class="export" id="export" aria-labelledby="export-title">
     <div id="export-pick">
@@ -85,10 +111,11 @@
     <button type="button" class="quiet" id="put-back">Undo</button>
 </div>
 
-<script src="data/steps.js?v=2.1.0"></script>
-<script src="data/export.js?v=2.1.0"></script>
-<script src="js/rules.js?v=2.1.0"></script>
-<script src="js/excel.js?v=2.1.0"></script>
-<script src="js/app.js?v=2.1.0"></script>
+<script src="data/steps.js?v=2.2.0"></script>
+<script src="data/export.js?v=2.2.0"></script>
+<script src="js/rules.js?v=2.2.0"></script>
+<script src="js/excel.js?v=2.2.0"></script>
+<script src="js/colors.js?v=2.2.0"></script>
+<script src="js/app.js?v=2.2.0"></script>
 </body>
 </html>
